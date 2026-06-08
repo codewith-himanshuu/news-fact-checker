@@ -1,0 +1,4 @@
+requests>=2.31.0
+# Optional: enables the GPT-4 reasoning step. The tool still works without it,
+# falling back to a keyword-overlap heuristic.
+openai>=1.30.0

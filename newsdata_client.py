@@ -1,14 +1,16 @@
-"""A small, free-tier-friendly client for the newsdata.io REST API.
+"""A small, free-tier-friendly client for the newsdata.io REST API (v2).
 
-Only uses the /news endpoint and basic query parameters available on the free
-plan. Handles authentication errors, rate limiting, paid-only upgrade prompts,
-and empty results without crashing.
+Only uses the /2/news endpoint and basic query parameters available on the
+free plan. Handles authentication errors, rate limiting, paid-only upgrade
+prompts, and empty results without crashing.
 """
 import time
+from urllib.parse import urlparse
 
 import requests
 
-BASE_URL = "https://newsdata.io/api/1"
+BASE_URL = "https://newsdata.io/api"
+NEWS_PATH = "/2/news"
 
 
 class NewsDataError(Exception):
@@ -25,10 +27,10 @@ class NewsDataClient:
 
     def search(self, query, country=None, language="en", category=None,
                max_articles=10):
-        """Search /news and return a list of normalized article dicts.
+        """Search /2/news and return a list of normalized article dicts.
 
-        Follows the free-tier `nextPage` pagination token until enough
-        articles are gathered or pages run out.
+        Follows the `next_page` cursor (sent back as the `page` param) until
+        enough articles are gathered or pages run out.
         """
         collected = []
         next_page = None
@@ -48,14 +50,18 @@ class NewsDataClient:
             if next_page:
                 params["page"] = next_page
 
-            data = self._request("/news", params)
+            data = self._request(NEWS_PATH, params)
             results = data.get("results") or []
+            if not isinstance(results, list):
+                results = []
             for item in results:
+                if not isinstance(item, dict):
+                    continue
                 collected.append(self._normalize(item))
                 if len(collected) >= max_articles:
                     return collected
 
-            next_page = data.get("nextPage")
+            next_page = data.get("next_page")
             if not next_page:
                 break
             # Be polite to the free-tier rate limit between pages.
@@ -110,15 +116,45 @@ class NewsDataClient:
             return resp.text[:200] if resp.text else "unknown error"
         results = payload.get("results")
         if isinstance(results, dict):
-            return results.get("message") or str(results)
+            message = results.get("message")
+            code = results.get("code")
+            if message and code:
+                return f"{message} ({code})"
+            return message or code or str(results)
         return payload.get("message") or str(payload)[:200]
 
     @staticmethod
     def _normalize(item):
+        source = item.get("source")
+        if not isinstance(source, dict):
+            source = {}
+        source_url = source.get("url") or ""
+        source_name = (
+            (source.get("name") or "").strip()
+            or _domain(source_url)
+            or "unknown"
+        )
         return {
+            "id": item.get("id") or "",
             "title": (item.get("title") or "").strip(),
-            "description": (item.get("description") or "").strip(),
-            "link": item.get("link") or "",
-            "source_id": item.get("source_id") or "unknown",
-            "pub_date": item.get("pubDate") or "",
+            "meta_description": (item.get("meta_description") or "").strip(),
+            "url": item.get("url") or "",
+            "source": source_name,
+            "source_url": source_url,
+            # RFC 3339 string (e.g. 2026-10-22T06:15:00Z) or empty if missing.
+            "published_at": item.get("published_at") or "",
         }
+
+
+def _domain(url):
+    """Return a bare domain (e.g. 'bbc.com') from a source URL, or ''."""
+    if not url:
+        return ""
+    try:
+        host = urlparse(url).netloc or urlparse("//" + url).netloc
+    except ValueError:
+        return ""
+    host = host.lower()
+    if host.startswith("www."):
+        host = host[4:]
+    return host

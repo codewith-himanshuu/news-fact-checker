@@ -21,10 +21,10 @@ def assess_claim(claim, articles, model="gpt-4o"):
 def _build_evidence_block(articles):
     lines = []
     for idx, art in enumerate(articles, start=1):
-        desc = art.get("description") or "(no description)"
+        desc = art.get("meta_description") or "(no description)"
         lines.append(
             f"[{idx}] {art.get('title', '(untitled)')}\n"
-            f"    source: {art.get('source_id', 'unknown')}\n"
+            f"    source: {art.get('source', 'unknown')}\n"
             f"    summary: {desc}"
         )
     return "\n".join(lines)
@@ -106,7 +106,7 @@ def _assess_with_heuristic(claim, articles):
 
     overlap_scores = []
     for art in articles:
-        text = f"{art.get('title', '')} {art.get('description', '')}".lower()
+        text = f"{art.get('title', '')} {art.get('meta_description', '')}".lower()
         matched = sum(1 for w in claim_words if w in text)
         overlap_scores.append(matched / len(claim_words))
 
@@ -149,8 +149,9 @@ def _sources(articles):
     return [
         {
             "title": art.get("title", "(untitled)"),
-            "source_id": art.get("source_id", "unknown"),
-            "link": art.get("link", ""),
+            "source": art.get("source", "unknown"),
+            "url": art.get("url", ""),
+            "published_at": art.get("published_at", ""),
         }
         for art in articles
     ]
@@ -175,7 +176,7 @@ def format_verdict(result, articles):
     ]
     for idx, art in enumerate(articles, start=1):
         title = art.get("title", "(untitled)")
-        source = art.get("source_id", "unknown")
+        source = art.get("source", "unknown")
         lines.append(f"  [{idx}] {title} \u2014 {source}")
     lines.append("")
     return "\n".join(lines)

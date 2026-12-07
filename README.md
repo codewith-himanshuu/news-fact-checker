@@ -7,7 +7,7 @@ statement, and it will:
 2. Pass the article headlines and descriptions as evidence to **GPT-4**.
 3. Print a verdict — `SUPPORTED`, `REFUTED`, or `UNVERIFIED` — with a short rationale and the sources it used.
 
-It is built as a showcase for the **newsdata.io** news API and runs perfectly on the
+It is built as a showcase for the **newsdata.io** news API (v2) and runs perfectly on the
 **free tier**.
 
 ```
@@ -25,8 +25,8 @@ $ python main.py "NASA landed a spacecraft on the moon in 2024"
  place in early 2024, consistent with the claim.
 
  Sources considered:
-  [1] Private lander touches down on the Moon — bbc.com
-  [2] Historic 2024 Moon mission succeeds — reuters.com
+  [1] Private lander touches down on the Moon — BBC News
+  [2] Historic 2024 Moon mission succeeds — Reuters
   ...
 ```
 
@@ -80,6 +80,10 @@ python main.py "A new vaccine was approved" --max-articles 30
 python main.py "Inflation is falling" --json
 ```
 
+With `--json`, each entry in `sources` carries the article's `title`, `source`
+(the publisher name from the v2 `source.name` field), `url`, and `published_at`
+(an RFC 3339 timestamp such as `2026-10-22T06:15:00Z`).
+
 ### Options
 
 | Flag | Description | Default |
@@ -99,21 +103,25 @@ simple, fully transparent keyword-overlap heuristic so you always get a result.
 
 ## newsdata.io free tier & paid features
 
-This project uses only **free-tier** endpoints and parameters:
+This project talks to the **newsdata.io API v2** (`https://newsdata.io/api/2/news`) and
+uses only **free-tier** endpoints and parameters:
 
-- `GET /news` with `q`, `country`, `language`, `category`, and `page` pagination
-  (via the `nextPage` token).
+- `GET /2/news` with `q`, `country`, `language`, `category`, and `page` pagination
+  (pass the returned `next_page` cursor back as `page`; it is `null` on the last page).
+- From each article it reads `title`, `meta_description`, `url`, `published_at`, and the
+  nested `source{name, url}` object.
 
 The following newsdata.io capabilities require a **paid plan** and are **not** used by
 this tool, so free keys are never blocked:
 
-- Sentiment analysis (`sentiment`)
-- AI-enriched fields (`ai_tag`, `ai_region`, `ai_org`, `ai_summary`)
-- The historical `/archive` endpoint and long date ranges
+- Sentiment analysis (the `sentiment` param and the `ai.sentiment` field)
+- AI-enriched fields (`ai.tag`, `ai.region`, `ai.organization`, `ai.summary`)
+- Full article text (`content`)
+- Historical searches and long date ranges (`from_date` / `to_date`)
 - Advanced full-text query operators
 
 The client also handles `401` (invalid key), `429` (rate limit), `403/422`
-("upgrade your plan") and empty results without crashing.
+("upgrade your plan" / unsupported parameter) and empty results without crashing.
 
 ## License
 
